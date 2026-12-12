@@ -339,7 +339,7 @@ function emptyState() {
 function footer() {
   const g = DATA.generatedAt ? new Date(DATA.generatedAt).toLocaleString('en-GB', { timeZone: TZ, weekday: 'short', hour: '2-digit', minute: '2-digit' }) : 'never';
   const hidden = Object.values(DATA.hidden || {}).reduce((a, b) => a + b, 0);
-  return `<p class="footer-note">Updated ${g} · from <a href="https://guia.barcelona.cat" target="_blank" rel="noopener">Guia BCN</a> &amp; <a href="https://wepartynow.com/en/es/barcelona" target="_blank" rel="noopener">WePartyNow</a>${hidden ? `<br>${hidden} listings hidden (gay venues, reggaeton, afro)` : ''}</p>`;
+  return `<p class="footer-note">Updated ${g} · from the <a href="https://guia.barcelona.cat" target="_blank" rel="noopener">Ajuntament agenda</a> &amp; <a href="https://wepartynow.com/en/es/barcelona" target="_blank" rel="noopener">WePartyNow</a>${hidden ? `<br>${hidden} listings hidden (gay venues, reggaeton, afro)` : ''}</p>`;
 }
 
 /* ------------------------------------------------------------------ detail sheet */
