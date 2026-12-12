@@ -292,8 +292,8 @@ function renderMap() {
   if (!window.L) { $('#map').innerHTML = '<div class="empty">Map could not load. Check your connection.</div>'; return; }
   const h = home();
   mapObj = L.map('map', { zoomControl: false, attributionControl: true }).setView([h.lat, h.lon], 14);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-    maxZoom: 19, subdomains: 'abcd', attribution: '&copy; OpenStreetMap &copy; CARTO',
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
   }).addTo(mapObj);
   L.marker([h.lat, h.lon], { icon: L.divIcon({ className: 'pin-home', html: '🏠', iconSize: [34, 34] }), zIndexOffset: 1000 }).addTo(mapObj);
   let rank = 0;
@@ -304,7 +304,7 @@ function renderMap() {
     const label = top ? [...topIds].indexOf(e.id) + 1 : '';
     const icon = L.divIcon({
       className: 'pin-wrap',
-      html: `<div class="pin ${top ? 'top' : ''} ${e.kind === 'club' ? 'club' : ''}" style="--c:${ringColor(x.score)}">${label || (e.kind === 'club' ? '♪' : '')}</div>`,
+      html: `<div class="pin ${top ? 'pin-top' : ''} ${e.kind === 'club' ? 'club' : ''}" style="--c:${ringColor(x.score)}">${label || (e.kind === 'club' ? '♪' : '')}</div>`,
       iconSize: top ? [34, 34] : [22, 22],
     });
     const m = L.marker([e.lat, e.lon], { icon, zIndexOffset: top ? 900 : x.score }).addTo(mapObj);
