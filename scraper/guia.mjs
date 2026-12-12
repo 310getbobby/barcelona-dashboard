@@ -24,6 +24,7 @@ export async function fetchGuia({ window = 'setmana', maxDetails = 1400 } = {}) 
     const html = await get(listUrl(code, window));
     const items = parseList(html);
     console.log(`Guia BCN: ${category}: ${items.length}`);
+    if (!items.length) console.log(`  (got ${html.length} bytes: ${html.replace(/\s+/g, ' ').slice(0, 300)} … ${(html.match(/S'han trobat[^<]*/) || ['no result count'])[0]})`);
     for (const it of items) if (!seen.has(it.href)) seen.set(it.href, { ...it, category });
   }
   const list = [...seen.values()].slice(0, maxDetails);
