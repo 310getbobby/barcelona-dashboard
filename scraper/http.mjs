@@ -1,13 +1,15 @@
 // Small polite HTTP helper: identifies itself, retries, and limits concurrency.
-const UA = 'BarcelonaNightsDashboard/1.0 (personal, non-commercial; daily refresh)';
+const UA = 'Mozilla/5.0 (compatible; BarcelonaNightsDashboard/1.0; personal, non-commercial)';
 
 export async function get(url, { tries = 3 } = {}) {
   let lastErr;
   for (let i = 0; i < tries; i++) {
     try {
-      const res = await fetch(url, { headers: { 'user-agent': UA, 'accept-language': 'ca,es;q=0.8,en;q=0.6' } });
+      const res = await fetch(url, { headers: { 'user-agent': UA, accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8', 'accept-language': 'ca,es;q=0.8,en;q=0.6' } });
       if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
-      return await res.text();
+      const body = await res.text();
+      if (!body.length) throw new Error(`empty body (HTTP ${res.status}, ${res.headers.get('content-type')}) for ${url}`);
+      return body;
     } catch (e) {
       lastErr = e;
       await sleep(800 * (i + 1));
