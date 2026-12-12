@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseEventPage } from './wepartynow.mjs';
-import { parseList, parseDetail, parseWhen, parsePrice, firstTime } from './guia.mjs';
+import { parsePrice, firstTime } from './guia.mjs';
+import { parseTimetable, toEvent } from './opendata.mjs';
 import { hiddenReason } from './filters.mjs';
 
 const edition = {
@@ -27,25 +28,24 @@ test('WePartyNow page parses edition data', () => {
   assert.equal(e.lat, 41.39);
 });
 
-const listHtml = `<div class="dades"><h3><a href="detall/matinals_99400781691.html">Matinals</a></h3><dl><dt>On:</dt><dd><a>Ca l'Alier</a></dd><dt>Quan:</dt><dd>Del 12/12/2026 al 20/12/2026</dd><dt>Adreça:</dt><dd>Carrer de Pere IV 362 (Sant Martí)</dd></dl></div>`;
-const detailHtml = `<script>loadmapdetall(41.4026,2.1880,'','x');</script><h1 class="title">Disseny Market</h1>
-<div id="fitxa"><div class="img-destacada"><img src="https://img/x.jpg"></div><div class="entradeta"><p><strong>Artesania.</strong> La fira.</p></div>
-<dl><dt>Districte:</dt><dd>Sant Martí</dd></dl></div>
-<div id="horari"><table><tbody><tr><td></td><td class="content-info"><div>divendres</div></td><td class="content-info"><div>de 22.00 h a 05.00 h</div></td><td class="content-info"><div>Entrada general: 1,5 € · anticipada 12 €</div></td></tr></tbody></table></div>`;
+const timetable = '<table class="timetable-table"><tr class="timetable-header"><th>Dies</th></tr><tr><td class="timetable-day" rowspan=2><div>Divendres</div></td><td class="timetable-hour"><div>a les 20.00&nbsp;h</div></td><td class="timetable-price" rowspan=2><div>Entrada general: 12 € · anticipada 9,50 €</div></td><td class="timetable-description"><div><p>Taller</p></div></td></tr><tr><td class="timetable-hour"><div>a les 21.00&nbsp;h</div></td><td class="timetable-description"><div><p>Ball</p></div></td></tr></table>';
 
-test('Guia list and detail parse', () => {
-  const [it] = parseList(listHtml);
-  assert.equal(it.href, 'detall/matinals_99400781691.html');
-  assert.equal(it.place, "Ca l'Alier");
-  assert.deepEqual(parseWhen(it.when), { startDate: '2026-12-12', endDate: '2026-12-20' });
-  const d = parseDetail(detailHtml);
-  assert.equal(d.title, 'Disseny Market');
-  assert.equal(d.lat, 41.4026);
-  assert.equal(d.district, 'Sant Martí');
-  assert.equal(d.summary, 'Artesania. La fira.');
-  assert.equal(firstTime(d.schedule), '22:00');
-  assert.equal(parsePrice(d.schedule).priceFrom, 1.5);
+test('Open data agenda rows become events', () => {
+  const rows = parseTimetable(timetable);
+  assert.equal(rows.length, 2);
+  assert.equal(rows[1].days, 'Divendres');
+  assert.equal(firstTime(rows), '20:00');
+  assert.equal(parsePrice(rows).priceFrom, 9.5);
   assert.equal(parsePrice([{ price: 'Entrada Gratuïta' }]).free, true);
+  assert.equal(parsePrice([{ price: 'Entrada general de: 25 a 180 €' }]).priceFrom, 25);
+  const e = toEvent({ register_id: '\uFEFF99400027663', name: 'Jazz a la plaça', paths: 'Agenda >> Música|Agenda >> Música >> Jazz', lat: '41.38', lon: '2.17', start_date: '2026-12-12T12:00:00', end_date: '2026-12-12T12:00:00', timetable, vals: "Web venda d'entrades=https://x.cat" });
+  assert.equal(e.id, 'bcn:99400027663');
+  assert.equal(e.category, 'Music');
+  assert.deepEqual(e.genres, ['Jazz']);
+  assert.equal(e.ticketUrl, 'https://x.cat');
+  assert.equal(e.url, 'https://guia.barcelona.cat/ca/detall/event_99400027663.html');
+  assert.equal(toEvent({ register_id: '1', name: 'Curs', paths: 'Agenda >> Cursos i tallers' }), null);
+  assert.equal(toEvent({ register_id: '2', name: 'X', paths: 'Agenda >> Exposicions', lat: '-0.001', lon: '-1.4' }).lat, null);
 });
 
 test('hard filters', () => {

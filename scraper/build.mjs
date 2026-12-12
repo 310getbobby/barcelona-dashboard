@@ -1,7 +1,7 @@
 // Builds site/data/events.json from all sources. Run daily by GitHub Actions.
 import { mkdir, writeFile } from 'node:fs/promises';
 import { fetchWePartyNow } from './wepartynow.mjs';
-import { fetchGuia } from './guia.mjs';
+import { fetchOpenData } from './opendata.mjs';
 import { hiddenReason } from './filters.mjs';
 
 const DAYS_AHEAD = 7;
@@ -12,12 +12,12 @@ const to = ymd(new Date(today.getTime() + DAYS_AHEAD * 864e5));
 
 const results = await Promise.allSettled([
   fetchWePartyNow({ from, to }),
-  fetchGuia({ window: 'setmana' }),
+  fetchOpenData({ from, to }),
 ]);
 
 const sources = {};
 let events = [];
-for (const [name, r] of [['WePartyNow', results[0]], ['Guia BCN', results[1]]]) {
+for (const [name, r] of [['WePartyNow', results[0]], ['Ajuntament', results[1]]]) {
   if (r.status === 'fulfilled') {
     sources[name] = { ok: true, count: r.value.length };
     events.push(...r.value);
