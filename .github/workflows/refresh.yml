@@ -32,12 +32,6 @@ jobs:
         run: npm run scrape
       - name: Show a sample of the data
         run: node -e "const d=require('./site/data/events.json'); console.log(JSON.stringify({sources:d.sources,hidden:d.hidden,n:d.events.length,sample:d.events.slice(0,2)},null,1))"
-      - if: github.event_name == 'pull_request'
-        uses: actions/upload-artifact@v4
-        with:
-          name: events-preview
-          path: site/data/events.json
-          retention-days: 3
       - if: github.event_name != 'pull_request'
         uses: actions/configure-pages@v5
       - if: github.event_name != 'pull_request'

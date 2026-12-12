@@ -229,6 +229,29 @@ function match(e, k) {
   return true;
 }
 
+// Best few, one per venue so the picks are genuinely different nights out.
+function picks(list, n = 3) {
+  const out = [], venues = new Set();
+  for (const x of list) {
+    const v = (x.e.venue || x.e.title).toLowerCase();
+    if (venues.has(v) || x.score < 45) continue;
+    venues.add(v); out.push(x);
+    if (out.length === n) break;
+  }
+  return out;
+}
+
+function browseSection(all, day, label) {
+  if (!state.showAll) {
+    return all.length > 3 ? `<button class="more" data-more>Browse all ${all.length} ${label}</button>` : '';
+  }
+  const list = all.filter((x) => match(x.e, state.filter));
+  return `<section class="section"><div class="section-head"><h2>Everything ${label}</h2><span class="sub">best match first</span></div>
+    ${filterPills(all)}
+    ${list.length ? `<div class="list" style="margin-top:10px">${list.slice(0, 300).map((x) => listCard(x, day)).join('')}</div>` : emptyState()}
+    <button class="more" data-less>Hide the full list</button></section>`;
+}
+
 function renderTonight() {
   const day = todayStr();
   const nowHM = hm(new Date());
@@ -240,18 +263,13 @@ function renderTonight() {
     return !e.time || e.time >= '17:00' || (e.endTime && e.endTime > nowHM);
   });
   const all = ranked(pool);
-  const list = all.filter((x) => match(x.e, state.filter));
-  const top = list.slice(0, 6);
-  const rest = list.slice(6, state.showAll ? 200 : 30);
+  const top = picks(all);
   const dayName = new Date().toLocaleDateString('en-GB', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long' });
 
   app.innerHTML = `
-    <p class="lede"><b>${dayName}.</b> ${all.length ? `${all.length} things on tonight. Here are the best for you two.` : ''}</p>
-    ${filterPills(all)}
+    <p class="lede"><b>${dayName}.</b> ${top.length ? `Your ${top.length === 1 ? 'pick' : `top ${top.length}`} for tonight, out of ${all.length} things on.` : ''}</p>
     ${top.length ? `<div class="rail">${top.map((x, i) => heroCard(x, i + 1)).join('')}</div>` : emptyState()}
-    ${rest.length ? `<section class="section"><div class="section-head"><h2>Also tonight</h2><span class="sub">${list.length - 6} more</span></div>
-      <div class="list">${rest.map((x) => listCard(x)).join('')}</div>
-      ${!state.showAll && list.length > 36 ? '<button class="more" data-more>Show everything</button>' : ''}</section>` : ''}
+    ${browseSection(all, null, 'tonight')}
     ${footer()}`;
 }
 
@@ -259,23 +277,19 @@ function renderWeek() {
   const t = todayStr();
   const days = Array.from({ length: 7 }, (_, i) => addDays(t, i + 1));
   if (!state.day || !days.includes(state.day)) state.day = days[0];
-  const pools = Object.fromEntries(days.map((d) => [d, DATA.events.filter((e) => onDay(e, d) && (e.kind === 'club' || e.span <= 3))]));
-  const all = ranked(pools[state.day]);
-  const list = all.filter((x) => match(x.e, state.filter));
-  const ongoing = ranked(DATA.events.filter((e) => e.kind !== 'club' && e.span > 3 && e.endDate >= t)).filter((x) => match(x.e, state.filter)).slice(0, 12);
+  const all = ranked(DATA.events.filter((e) => onDay(e, state.day) && (e.kind === 'club' || e.span <= 3)));
+  const top = picks(all);
+  const ongoing = picks(ranked(DATA.events.filter((e) => e.kind !== 'club' && e.span > 3 && e.endDate >= t)), 3);
   const label = fmtDate(state.day, { weekday: 'long', day: 'numeric', month: 'long' });
+  const weekday = fmtDate(state.day, { weekday: 'long' });
 
   app.innerHTML = `
-    <div class="days">${days.map((d) => {
-      const n = ranked(pools[d]).filter((x) => x.score >= 70).length;
-      return `<button class="day ${d === state.day ? 'on' : ''}" data-day="${d}"><div class="dw">${fmtDate(d, { weekday: 'short' })}</div><div class="dn">${fmtDate(d, { day: 'numeric' })}</div><div class="dc">${n} ${n === 1 ? 'pick' : 'picks'}</div></button>`;
-    }).join('')}</div>
-    ${filterPills(all)}
-    <section class="section"><div class="section-head"><h2>${label}</h2><span class="sub">${list.length} ${list.length === 1 ? 'event' : 'events'}</span></div>
-      ${list.length ? `<div class="list">${list.slice(0, state.showAll ? 300 : 40).map((x) => listCard(x, state.day)).join('')}</div>
-      ${!state.showAll && list.length > 40 ? '<button class="more" data-more>Show everything</button>' : ''}` : emptyState()}
+    <div class="days">${days.map((d) => `<button class="day ${d === state.day ? 'on' : ''}" data-day="${d}"><div class="dw">${fmtDate(d, { weekday: 'short' })}</div><div class="dn">${fmtDate(d, { day: 'numeric' })}</div><div class="dc">${fmtDate(d, { month: 'short' })}</div></button>`).join('')}</div>
+    <section class="section"><div class="section-head"><h2>${label}</h2><span class="sub">${top.length ? `your top ${top.length}` : ""}</span></div>
+      ${top.length ? `<div class="list">${top.map((x) => listCard(x, state.day)).join('')}</div>` : emptyState()}
     </section>
-    ${ongoing.length ? `<section class="section"><div class="section-head"><h2>On all week</h2><span class="sub">Exhibitions, fairs &amp; markets</span></div>
+    ${browseSection(all, state.day, 'on ' + weekday)}
+    ${ongoing.length ? `<section class="section"><div class="section-head"><h2>Worth a visit this week</h2><span class="sub">exhibitions &amp; markets</span></div>
       <div class="list">${ongoing.map((x) => listCard(x, t)).join('')}</div></section>` : ''}
     ${footer()}`;
 }
@@ -461,9 +475,10 @@ document.addEventListener('click', (ev) => {
   if (!t) { if (ev.target.id === 'backdrop') closeSheet(); return; }
   const d = t.dataset;
   if (d.view) { state.view = d.view; state.filter = 'all'; state.showAll = false; render(); }
-  else if (d.filter) { state.filter = d.filter; state.showAll = false; render(); }
+  else if (d.filter) { const y = window.scrollY; state.filter = d.filter; render(); window.scrollTo({ top: y }); }
   else if (d.day) { state.day = d.day; state.showAll = false; render(); }
-  else if (d.more !== undefined) { state.showAll = true; render(); }
+  else if (d.more !== undefined) { state.showAll = true; render(); setTimeout(() => document.querySelector('.pills')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50); }
+  else if (d.less !== undefined) { state.showAll = false; state.filter = 'all'; render(); }
   else if (d.id && (t.classList.contains('hero') || t.classList.contains('card'))) openEvent(d.id);
   else if (d.close !== undefined) closeSheet();
   else if (d.save) {
