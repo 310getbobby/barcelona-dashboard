@@ -1,0 +1,12 @@
+{
+  "name": "barcelona-nights",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "scrape": "node scraper/build.mjs",
+    "test": "node --test scraper/*.test.mjs"
+  },
+  "dependencies": {
+    "cheerio": "^1.0.0"
+  }
+}
