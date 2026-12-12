@@ -32,8 +32,11 @@ const DEFAULT_PROFILE = {
   minCrowdAge: 25,
   maxKm: 5,
   budget: 40,
-  home: null, // { lat, lon, label }
+  home: null, // { lat, lon, label } set in setup; falls back to DEFAULT_HOME
 };
+// Default home: Sant Antoni (rounded to ~100 m). Change it any time in setup.
+const DEFAULT_HOME = { lat: 41.377, lon: 2.153, label: 'Home, Sant Antoni (08015)' };
+const home = () => profile?.home || DEFAULT_HOME;
 
 const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem('bcn:' + k)) ?? d; } catch { return d; } },
@@ -90,10 +93,11 @@ function glyphFor(e) {
 /* ------------------------------------------------------------------ ranking */
 
 function km(e) {
-  if (!profile?.home || e.lat == null || e.lon == null) return null;
+  if (e.lat == null || e.lon == null) return null;
+  const h = home();
   const R = 6371, rad = Math.PI / 180;
-  const dLat = (e.lat - profile.home.lat) * rad, dLon = (e.lon - profile.home.lon) * rad;
-  const a = Math.sin(dLat / 2) ** 2 + Math.cos(profile.home.lat * rad) * Math.cos(e.lat * rad) * Math.sin(dLon / 2) ** 2;
+  const dLat = (e.lat - h.lat) * rad, dLon = (e.lon - h.lon) * rad;
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(h.lat * rad) * Math.cos(e.lat * rad) * Math.sin(dLon / 2) ** 2;
   return 2 * R * Math.asin(Math.sqrt(a));
 }
 const travel = (d) => (d == null ? null : d < 1.4 ? `${Math.max(3, Math.round(d * 13))} min walk` : `~${Math.round(d * 3.2 + 9)} min by metro/taxi`);
@@ -117,10 +121,10 @@ function score(e) {
 
   const d = km(e);
   if (d != null) {
-    if (d <= 1.5) { s += 12; why.push('right around the corner'); }
-    else if (d <= profile.maxKm) { s += 6; }
-    else if (d > profile.maxKm * 2) { s -= 14; }
-    else { s -= 6; }
+    // Distance matters a lot: inside your range is a boost, outside it drops fast.
+    if (d <= Math.min(1.5, profile.maxKm)) { s += 14; why.push('right around the corner'); }
+    else if (d <= profile.maxKm) { s += 9; why.push(`within ${profile.maxKm} km`); }
+    else s -= Math.min(45, 12 + (d - profile.maxKm) * 9);
   }
   if (e.priceFrom != null && e.priceFrom > profile.budget) s -= 12;
   if (e.free) { s += 3; why.push('free entry'); }
@@ -370,7 +374,7 @@ function openEvent(id) {
         <div class="fact"><div class="k">When</div><div class="v">${esc(e.time ? (e.endTime ? `${e.time} – ${e.endTime}` : e.time) : 'See schedule')}</div>${e.endTime && e.endTime < (e.time || '') ? '<div class="s">Ends next morning</div>' : ''}</div>
         <div class="fact"><div class="k">Entry</div><div class="v">${esc(priceLabel(e) || 'Not listed')}</div>${e.minAge ? `<div class="s">Age ${e.minAge}+</div>` : ''}</div>
         <div class="fact"><div class="k">What to wear</div><div class="v">${esc(d.label)}</div><div class="s">${esc(d.note)}${d.sure ? '' : ' (our guess)'}</div></div>
-        <div class="fact"><div class="k">Getting there</div><div class="v">${r.km != null ? `${r.km.toFixed(1)} km` : '—'}</div><div class="s">${esc(travel(r.km) || 'Set your home in settings')}</div></div>
+        <div class="fact"><div class="k">Getting there</div><div class="v">${r.km != null ? `${r.km.toFixed(1)} km` : '—'}</div><div class="s">${esc(travel(r.km) || 'No map location listed')}</div></div>
         <div class="fact wide"><div class="k">Where</div><div class="v">${esc(e.venue || '')}</div><div class="s">${esc([e.address, e.district].filter(Boolean).join(' · '))}</div></div>
       </div>
       ${(e.genres || []).length ? `<div class="meta">${e.genres.map((g) => `<span class="chip hot">${esc(g)}</span>`).join('')}</div>` : ''}
@@ -448,12 +452,12 @@ function renderWizard(first) {
       <input class="field" id="addr" placeholder="Street and number, Barcelona" autocomplete="street-address" />
       <div class="suggest" id="sugg"></div>
       <button class="btn" style="width:100%;margin-top:10px" data-geo>📍 Use my current location</button>
-      ${draft.home ? `<div class="home-ok">✓ ${esc(draft.home.label)}</div>` : ''}`,
+      <div class="home-ok">✓ ${esc((draft.home || DEFAULT_HOME).label)}${draft.home ? '' : ' (default)'}</div>`,
   ];
   openSheet(`<div class="grab"></div><div class="wizard">${dots}${views[step]()}
     <div class="wizard-nav">
       ${step > 0 ? '<button class="btn small" data-wiz="back">Back</button>' : first ? '' : '<button class="btn small" data-close>Cancel</button>'}
-      <button class="btn primary" data-wiz="next">${step === STEPS - 1 ? (draft.home ? "Let's go" : 'Skip for now') : 'Next'}</button>
+      <button class="btn primary" data-wiz="next">${step === STEPS - 1 ? "Let's go" : 'Next'}</button>
     </div></div>`);
 }
 
