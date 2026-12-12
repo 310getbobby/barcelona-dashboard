@@ -50,7 +50,8 @@ let saved = store.get('saved', {}); // id -> event snapshot
 /* ------------------------------------------------------------------ data */
 
 let DATA = null;
-const state = { view: 'tonight', filter: 'all', day: null, showAll: false };
+const state = { view: 'tonight', filter: 'all', day: null, showAll: false, mapDay: null, mapClubs: false };
+let mapObj = null;
 
 async function load() {
   try {
@@ -213,8 +214,11 @@ function render() {
   document.querySelectorAll('.tabbar button').forEach((b) => b.classList.toggle('active', b.dataset.view === state.view));
   const h = new Date().toLocaleString('en-GB', { timeZone: TZ, hour: 'numeric', hour12: false });
   $('#greeting').textContent = h < 6 ? 'Still up?' : h < 13 ? 'Good morning' : h < 20 ? 'Good afternoon' : 'Good evening';
+  if (mapObj) { mapObj.remove(); mapObj = null; }
+  document.body.classList.toggle('on-map', state.view === 'map');
   if (state.view === 'tonight') renderTonight();
   else if (state.view === 'week') renderWeek();
+  else if (state.view === 'map') renderMap();
   else renderSaved();
   window.scrollTo({ top: 0 });
 }
@@ -256,17 +260,68 @@ function browseSection(all, day, label) {
     <button class="more" data-less>Hide the full list</button></section>`;
 }
 
-function renderTonight() {
+// Tonight = club nights for today + city events today that start in the evening (or are still on).
+function tonightPool() {
   const day = todayStr();
   const nowHM = hm(new Date());
-  // Tonight = club nights for today + city events today that start in the evening (or are still on).
-  const pool = DATA.events.filter((e) => {
+  return DATA.events.filter((e) => {
     if (!onDay(e, day)) return false;
     if (e.kind === 'club') return !e.end || Date.parse(e.end) > Date.now();
     if (e.span > 3) return false; // long-running expos go in "this week"
     return !e.time || e.time >= '17:00' || (e.endTime && e.endTime > nowHM);
   });
-  const all = ranked(pool);
+}
+const dayPool = (d) => (d === todayStr() ? tonightPool() : DATA.events.filter((e) => onDay(e, d) && (e.kind === 'club' || e.span <= 3)));
+
+function renderMap() {
+  const t = todayStr();
+  const days = Array.from({ length: 7 }, (_, i) => addDays(t, i));
+  if (!state.mapDay || !days.includes(state.mapDay)) state.mapDay = t;
+  const all = ranked(dayPool(state.mapDay)).filter((x) => x.e.lat != null && (!state.mapClubs || x.e.kind === 'club'));
+  const shown = all.slice(0, 80);
+  const topIds = new Set(picks(all).map((x) => x.e.id));
+  app.innerHTML = `
+    <div class="days">${days.map((d, i) => `<button class="day ${d === state.mapDay ? 'on' : ''}" data-mapday="${d}"><div class="dw">${i === 0 ? 'Tonight' : fmtDate(d, { weekday: 'short' })}</div><div class="dn">${fmtDate(d, { day: 'numeric' })}</div><div class="dc">${fmtDate(d, { month: 'short' })}</div></button>`).join('')}</div>
+    <div class="pills">
+      <button class="pill ${state.mapClubs ? '' : 'on'}" data-mapclubs="0">Everything</button>
+      <button class="pill ${state.mapClubs ? 'on' : ''}" data-mapclubs="1">Clubs only</button>
+      <span class="map-legend"><i style="background:var(--mint)"></i>great <i style="background:var(--amber)"></i>good <i style="background:var(--pink)"></i>meh</span>
+    </div>
+    <div id="map" class="bigmap"></div>
+    <p class="footer-note">${shown.length} on the map · numbers are your top picks · 🏠 is home</p>`;
+  if (!window.L) { $('#map').innerHTML = '<div class="empty">Map could not load. Check your connection.</div>'; return; }
+  const h = home();
+  mapObj = L.map('map', { zoomControl: false, attributionControl: true }).setView([h.lat, h.lon], 14);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    maxZoom: 19, subdomains: 'abcd', attribution: '&copy; OpenStreetMap &copy; CARTO',
+  }).addTo(mapObj);
+  L.marker([h.lat, h.lon], { icon: L.divIcon({ className: 'pin-home', html: '🏠', iconSize: [34, 34] }), zIndexOffset: 1000 }).addTo(mapObj);
+  let rank = 0;
+  const bounds = [[h.lat, h.lon]];
+  for (const x of [...shown].reverse()) {
+    const { e } = x;
+    const top = topIds.has(e.id);
+    const label = top ? [...topIds].indexOf(e.id) + 1 : '';
+    const icon = L.divIcon({
+      className: 'pin-wrap',
+      html: `<div class="pin ${top ? 'top' : ''} ${e.kind === 'club' ? 'club' : ''}" style="--c:${ringColor(x.score)}">${label || (e.kind === 'club' ? '♪' : '')}</div>`,
+      iconSize: top ? [34, 34] : [22, 22],
+    });
+    const m = L.marker([e.lat, e.lon], { icon, zIndexOffset: top ? 900 : x.score }).addTo(mapObj);
+    m.bindPopup(`<div class="pop"><div class="pop-when">${esc(whenLabel(e, state.mapDay))}</div><b>${esc(e.title)}</b><div class="pop-venue">${esc(e.venue || '')}${x.km != null ? ` · ${x.km.toFixed(1)} km` : ''}</div><div class="pop-meta">${ring(x.score)}<span>${esc(priceLabel(e) || '')}${e.minAge ? ` · ${e.minAge}+` : ''}</span></div><button class="btn primary pop-btn" data-open="${esc(e.id)}">Details &amp; directions</button></div>`, { closeButton: false, maxWidth: 260 });
+    if (x.km == null || x.km < 4) bounds.push([e.lat, e.lon]);
+    rank++;
+  }
+  mapObj.on('popupopen', (ev) => {
+    const b = ev.popup.getElement().querySelector('[data-open]');
+    if (b) b.onclick = () => openEvent(b.dataset.open);
+  });
+  if (bounds.length > 1) mapObj.fitBounds(bounds, { padding: [30, 30], maxZoom: 15 });
+  setTimeout(() => mapObj && mapObj.invalidateSize(), 60);
+}
+
+function renderTonight() {
+  const all = ranked(tonightPool());
   const top = picks(all);
   const dayName = new Date().toLocaleDateString('en-GB', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long' });
 
@@ -481,6 +536,8 @@ document.addEventListener('click', (ev) => {
   if (d.view) { state.view = d.view; state.filter = 'all'; state.showAll = false; render(); }
   else if (d.filter) { const y = window.scrollY; state.filter = d.filter; render(); window.scrollTo({ top: y }); }
   else if (d.day) { state.day = d.day; state.showAll = false; render(); }
+  else if (d.mapday) { state.mapDay = d.mapday; render(); }
+  else if (d.mapclubs) { state.mapClubs = d.mapclubs === '1'; render(); }
   else if (d.more !== undefined) { state.showAll = true; render(); setTimeout(() => document.querySelector('.pills')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50); }
   else if (d.less !== undefined) { state.showAll = false; state.filter = 'all'; render(); }
   else if (d.id && (t.classList.contains('hero') || t.classList.contains('card'))) openEvent(d.id);
