@@ -1,5 +1,5 @@
 // Offline support: app shell cached, event data network-first with cached fallback.
-const CACHE = 'bcn-nights-v3';
+const CACHE = 'bcn-nights-v4';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'icon.svg', 'manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {
