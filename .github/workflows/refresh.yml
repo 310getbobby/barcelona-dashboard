@@ -1,0 +1,51 @@
+name: Refresh events and publish
+
+on:
+  schedule:
+    - cron: '15 4,10,15,19 * * *' # 4x a day (UTC): early morning, lunch, afternoon, evening
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: npm test
+      - name: Scrape Guia BCN and WePartyNow
+        run: npm run scrape
+      - name: Show a sample of the data
+        run: node -e "const d=require('./site/data/events.json'); console.log(JSON.stringify({sources:d.sources,hidden:d.hidden,n:d.events.length,sample:d.events.slice(0,2)},null,1))"
+      - if: github.event_name != 'pull_request'
+        uses: actions/configure-pages@v5
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
